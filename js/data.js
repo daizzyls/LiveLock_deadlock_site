@@ -22,7 +22,7 @@ async function api(path,ttl=3600e3){
   })();
   cache.set(path,{t:Date.now(),p}); p.catch(()=>cache.delete(path)); return p;
 }
-const S={heroes:[],heroById:new Map(),itemById:new Map(),itemByClass:new Map(),shop:[],meta:null,ranks:null,loaded:false};
+const S={heroes:[],heroById:new Map(),itemById:new Map(),itemByClass:new Map(),shop:[],upgradeMap:new Map(),meta:null,ranks:null,loaded:false};
 async function loadCore(){
   if(S.loaded)return;
   const [heroes,items]=await Promise.all([
@@ -34,6 +34,12 @@ async function loadCore(){
   S.heroes.forEach(h=>S.heroById.set(h.id,h));
   items.forEach(i=>{S.itemById.set(i.id,i);S.itemByClass.set(i.class_name,i);});
   S.shop=items.filter(i=>i.type==="upgrade"&&i.shopable&&(i.cost??0)>0);
+  S.upgradeMap=new Map();
+  for(const i of S.shop)for(const c of i.component_items||[]){
+    const k=String(c);
+    if(!S.upgradeMap.has(k))S.upgradeMap.set(k,[]);
+    S.upgradeMap.get(k).push(i);
+  }
   S.loaded=true;
 }
 async function loadMeta(){
@@ -47,7 +53,7 @@ async function loadRanks(){
   const r=await api("/v1/assets/ranks",24*3600e3);
   S.ranks=new Map(r.map(x=>[x.tier,x])); return S.ranks;
 }
-/* санитайзер игровых описаний: оставляем безопасные теги и иконки с CDN игры */
+/* санитайзер игровых описаний */
 function clean(html){
   const t=document.createElement("template");
   t.innerHTML=String(html??"").replace(/\{[a-z_]+:[^}]*\}/gi,"");
@@ -76,47 +82,44 @@ const emptyHTML=t=>`<div class="empty">${esc(t)}</div>`;
 const errorHTML=e=>`<div class="errbox panel"><h2>Что-то сломалось</h2>
   <p class="sec-sub">${esc(e.message||e)}</p><br><button class="btn btn--gold" onclick="route()">Повторить</button></div>`;
 
-/* ================= ТУЛТИП ПРЕДМЕТА (как в игре) ================= */
+/* ================= ТУЛТИП ПРЕДМЕТА (вид как в игре) ================= */
 const CATCOLOR={weapon:"var(--weapon)",vitality:"var(--vitality)",spirit:"var(--spirit)"};
 const CATNAME={weapon:"Оружие",vitality:"Живучесть",spirit:"Дух"};
 const normCat=i=>i.item_slot_type==="armor"?"vitality":i.item_slot_type==="tech"?"spirit":(i.item_slot_type||"weapon");
-function propLine(p,big){
-  if(!p||p.label==null)return"";
-  if(p.disable_value!=null&&String(p.value)===String(p.disable_value))return"";
-  const v=Number(p.value), cond=p.usage_flags?.includes("ConditionallyApplied");
-  const neg=v<0&&(p.css_class==="damage"||p.negative_attribute);
-  const sign=p.prefix==="{s:sign}"&&v>0?"+":"";
-  const scale=big&&p.scale_function?.stat_scale?`<em class="tip__scale">+${p.scale_function.stat_scale}/ед. духа</em>`:"";
-  return `<div class="tip-prop ${big?"big":""} ${cond?"cond":""}">
-    ${p.icon?`<img src="${p.icon}" alt="">`:""}
-    <b class="${neg?"neg":""}">${sign}${esc(p.value)}${esc(p.postfix||"")}</b>
-    <span>${esc(p.label)}${cond?" · условно":""}</span>${scale}</div>`;
-}
+const soulSVG=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c3.2 4.2 7 6.8 7 11.2A7 7 0 0 1 5 13.2C5 8.8 8.8 6.2 12 2z"/></svg>`;
+const clockSVG=`<svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>`;
+const signOf=p=>p.prefix==="{s:sign}"&&Number(p.value)>0?"+":"";
+const usableP=p=>p&&p.label!=null&&!(p.disable_value!=null&&String(p.value)===String(p.disable_value))&&Number(p.value)!==0;
+
 function tipHTML(it){
-  const cat=normCat(it),color=CATCOLOR[cat];
+  const cat=normCat(it), props=it.properties||{};
+  const secs=(it.tooltip_sections||[]).flatMap(s=>s.section_attributes||[]);
+  const impNames=new Set(secs.flatMap(a=>a.important_properties||[]));
+  const normNames=secs.flatMap(a=>a.properties||[]);
+  let mods=Object.entries(props).filter(([n,p])=>usableP(p)&&!impNames.has(n)&&(p.provided_property_type||p.prefix==="{s:sign}"));
+  const elev=[...impNames].map(n=>props[n]).filter(usableP);
+  const small=normNames.map(n=>props[n]).filter(p=>usableP(p)&&!impNames.has(Object.keys(props).find(k=>props[k]===p)));
+  if(!mods.length&&!elev.length&&!small.length)mods=Object.entries(props).filter(([n,p])=>usableP(p)).slice(0,4);
+  const cd=props.AbilityCooldown, cdv=cd&&Number(cd.value)>0?Number(cd.value):null;
   const active=it.is_active_item||(it.activation&&it.activation!=="passive");
-  const props=it.properties||{};
-  const secs=(it.tooltip_sections||[]).flatMap(s=>s.section_attributes||[]).map(a=>{
-    const desc=a.loc_string?`<p class="tip__desc">${clean(a.loc_string)}</p>`:"";
-    const big=(a.important_properties||[]).map(n=>propLine(props[n],true)).join("");
-    const small=(a.properties||[]).map(n=>propLine(props[n],false)).join("");
-    return `<section class="tip__sec">${desc}${big}${small}</section>`;
-  }).join("");
-  const comps=(it.component_items||[]).map(c=>{
-    const ci=S.itemByClass.get(c);
-    return ci?`<img src="${ci.shop_image_webp||ci.shop_image}" title="${esc(ci.name)}">`:esc(c);
-  }).join('<span class="plus">+</span>');
-  const tier=it.item_tier||1;
-  return `<div class="tip" style="--cat:${color}">
-    <header class="tip__head">
-      <img class="tip__icon" src="${it.shop_image_webp||it.shop_image||it.image_webp||""}" alt="">
-      <div><div class="tip__name">${esc(it.name)}</div>
-        <div class="tip__sub mono">${active?"АКТИВНЫЙ":"ПАССИВНЫЙ"} · ${CATNAME[cat].toUpperCase()}</div></div>
-      <div class="tip__cost"><span class="soul">◈</span> ${nf(it.cost)}</div>
+  const ups=(S.upgradeMap.get(it.class_name)||S.upgradeMap.get(String(it.id))||[]).slice(0,2);
+  const desc=secs.find(a=>a.loc_string)?.loc_string||it.description?.desc||"";
+  return `<div class="gtip" data-cat="${cat}">
+    <header class="gtip__head">
+      <div class="gtip__name">${esc(it.name)}</div>
+      <div class="gtip__cost">${soulSVG}${nf(it.cost)}</div>
     </header>
-    <div class="tip__tier">${[1,2,3,4].map(t=>`<i class="${t<=tier?"on":""}"></i>`).join("")}</div>
-    ${secs||`<section class="tip__sec"><p class="tip__desc">${clean(it.description?.desc||"")}</p></section>`}
-    ${comps?`<footer class="tip__comp"><span class="mono">КОМПОНЕНТЫ</span><div>${comps}</div></footer>`:""}
+    ${mods.length?`<div class="gtip__stats">${mods.map(([n,p])=>
+      `<div class="gtip__stat">${signOf(p)}${esc(p.value)}${esc(p.postfix||"")} <b>${esc(p.label)}</b></div>`).join("")}</div>`:""}
+    <div class="gtip__mode"><span>${active?"Активный":"Пассивный"}</span>
+      ${cdv!=null?`<span class="gtip__cd">${clockSVG}${cdv}s</span>`:""}</div>
+    <div class="gtip__body">
+      ${desc?`<p class="gtip__desc">${clean(desc)}</p>`:""}
+      ${elev.map(p=>`<div class="gtip__elev"><span class="row">${p.icon?`<img src="${p.icon}" alt="">`:""}<b>${signOf(p)}${esc(p.value)}${esc(p.postfix||"")}</b></span><span>${esc(p.label)}</span></div>`).join("")}
+      ${small.map(p=>`<div class="gtip__small">${p.icon?`<img src="${p.icon}" alt="">`:""}<b>${signOf(p)}${esc(p.value)}${esc(p.postfix||"")}</b><span>${esc(p.label)}</span></div>`).join("")}
+    </div>
+    ${ups.length?`<footer class="gtip__up"><span class="lbl">УЛУЧШАЕТСЯ ДО:</span>
+      ${ups.map(u=>`<span class="gtip__upitem"><img src="${u.shop_image_webp||u.shop_image}" alt="">${esc(u.name)}</span>`).join("")}</footer>`:""}
   </div>`;
 }
 const tipEl=$("#tip"); let tipFor=null;

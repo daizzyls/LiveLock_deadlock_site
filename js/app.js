@@ -26,7 +26,6 @@ function renderHeroes(){
   };
   $("#hq").oninput=draw; $("#hs").onchange=draw; draw();
 }
-
 /* ================= ВИД: ГЕРОЙ ================= */
 function abilityCard(a){
   const props=Object.entries(a.properties||{})
@@ -130,55 +129,90 @@ async function renderHero(id){
     ${topBuilds.map(b=>buildCard(b,authorById)).join("")||emptyHTML("Билдов пока нет")}
   </section>`;
 }
-
-/* ================= ВИД: ПРЕДМЕТЫ ================= */
-let shopCat="all", shopQ="";
+/* ================= ВИД: КАТАЛОГ ПРЕДМЕТОВ ================= */
+let shopCat="weapon", shopQ="";
+const RAIL_ICONS={
+  weapon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`,
+  vitality:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>`,
+  spirit:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 4l2.4 6.2L21 12l-6.6 1.8L12 20l-2.4-6.2L3 12l6.6-1.8z"/></svg>`,
+  search:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg>`
+};
+function signHTML(cat){
+  if(cat==="weapon")return `<div class="sign sign--weapon"><div class="sign__board">
+    <div class="sign__row"><span class="sign__wing">❯</span><h2>FAIRFAX</h2><span class="sign__wing">❮</span></div>
+    <p>ARTILLERY BOUGHT AND SOLD</p></div></div>`;
+  if(cat==="vitality")return `<div class="sign sign--vitality"><div class="sign__board"><h2>MPS</h2>
+    <div class="sign__col"><span>MYSTIC · PHARMACEUTICAL · STORES</span>
+    <em>Voted №1 pharmacy for <b>families</b> and <b>beasts</b></em></div></div></div>`;
+  return `<div class="sign sign--spirit"><svg viewBox="0 0 320 96" class="sign__arc">
+    <defs><path id="arcP" d="M18 78 Q160 8 302 78"/></defs>
+    <text class="sign__arcT"><textPath href="#arcP" startOffset="50%">CURIOSITY</textPath></text>
+    <text x="160" y="72" class="sign__arcS">CATALOG</text>
+    <text x="160" y="90" class="sign__arcS2">№ 777</text></svg></div>`;
+}
+const SHOP_NOTES={weapon:"All's Fair!",vitality:"Open 24/7 — even for beasts",spirit:"Study guides — for celestial alchemy & forbidden linguistics"};
+const NOTE_TIER={weapon:3,vitality:1,spirit:2};
+function icardHTML(it){
+  return `<button class="icard" data-tip="${it.id}" type="button">
+    <span class="icard__art"><img src="${it.shop_image_webp||it.shop_image}" loading="lazy" alt="${esc(it.name)}"></span>
+    <span class="icard__name">${esc(it.name)}</span></button>`;
+}
+function tboxHTML(t,items,cat){
+  if(!items.length)return"";
+  const dark=t===4;
+  const note=NOTE_TIER[cat]===t?`<span class="tbox__note">${esc(SHOP_NOTES[cat])}</span>`:"";
+  return `<section class="tbox ${dark?"tbox--dark":""}">
+    <header class="tbox__head">
+      <span class="ptag">${soulSVG}<span>$${nf(items[0]?.cost)}</span></span>
+      <span class="tbox__tier">TIER ${t}</span>
+      ${dark?`<em class="tbox__experts">Experts only</em>`:""}
+    </header>
+    <div class="tbox__grid">${items.map(icardHTML).join("")}${note}</div>
+  </section>`;
+}
 function drawShop(){
-  const cats=shopCat==="all"?["weapon","vitality","spirit"]:[shopCat];
-  const q=shopQ.toLowerCase();
-  const html=cats.map(cat=>{
-    const items=S.shop.filter(i=>normCat(i)===cat&&i.name.toLowerCase().includes(q));
-    if(!items.length)return"";
-    const tiers=[...new Set(items.map(i=>i.item_tier||1))].sort((a,b)=>a-b);
-    const cols=tiers.map(t=>{
-      const group=items.filter(i=>(i.item_tier||1)===t)
-        .sort((a,b)=>(a.cost||0)-(b.cost||0)||a.name.localeCompare(b.name,"ru"));
-      return `<div class="tier" style="--cat:${CATCOLOR[cat]}">
-        <div class="tier__head"><span class="soul">◈</span> ${nf(group[0]?.cost)}</div>
-        <div class="tier__grid">${group.map(it=>`<div class="it" data-tip="${it.id}">
-          <img src="${it.shop_image_webp||it.shop_image}" loading="lazy" alt="${esc(it.name)}">
-          <div class="it__name">${esc(it.name)}</div></div>`).join("")}</div></div>`;
-    }).join("");
-    return `<div class="shopcat" style="--cat:${CATCOLOR[cat]}">
-      <div class="shopcat__head">${CATNAME[cat]}</div><div class="tiers">${cols}</div></div>`;
-  }).join("");
-  $("#shop").innerHTML=html||emptyHTML("Ничего не нашли");
+  const cat=shopCat, q=shopQ.toLowerCase();
+  const items=S.shop.filter(i=>normCat(i)===cat&&i.name.toLowerCase().includes(q));
+  const byTier=t=>items.filter(i=>(i.item_tier||1)===t)
+    .sort((a,b)=>(a.cost||0)-(b.cost||0)||a.name.localeCompare(b.name,"ru"));
+  $("#catalog").className="catalog cat-"+cat;
+  $("#sign").innerHTML=signHTML(cat);
+  const t1=byTier(1),t2=byTier(2),t3=byTier(3),t4=byTier(4);
+  $("#cgrid").innerHTML=(t1.length||t2.length||t3.length||t4.length)
+    ?`<div class="catalog__col">${tboxHTML(1,t1,cat)}${tboxHTML(3,t3,cat)}</div>
+      <div class="catalog__col">${tboxHTML(2,t2,cat)}${tboxHTML(4,t4,cat)}</div>`
+    :`<div class="catalog__empty">На этой полке пусто… попробуй другой запрос</div>`;
+  document.querySelectorAll(".rail__tab").forEach(b=>b.classList.toggle("active",b.dataset.c===cat));
 }
 function renderItems(){
-  $("#view").innerHTML=`<section class="section">
+  $("#view").innerHTML=`<section class="section section--shop">
     <p class="kicker">// арсенал</p>
-    <h1 class="sec-title">Предметы <span class="grad">как в игре</span></h1>
-    <p class="sec-sub">Наведи на предмет — тултип с оригинальным описанием, статами и скейлингом. Клик — закрепить.</p>
-    <div class="toolbar">
-      <div class="tabs" id="cattabs">
-        <button data-c="all" class="active">ВСЕ</button>
-        <button data-c="weapon" style="color:var(--weapon)">ОРУЖИЕ</button>
-        <button data-c="vitality" style="color:var(--vitality)">ЖИВУЧЕСТЬ</button>
-        <button data-c="spirit" style="color:var(--spirit)">ДУХ</button>
+    <h1 class="sec-title">Лавка <span class="grad">предметов</span></h1>
+    <p class="sec-sub">Каталог как в игре: наведи на карточку — тултип, клик — закрепить.</p>
+    <div class="catalog cat-${shopCat}" id="catalog">
+      <div class="catalog__rail" id="rail">
+        <button class="rail__tab rail__tab--weapon" data-c="weapon" title="Оружие">${RAIL_ICONS.weapon}</button>
+        <button class="rail__tab rail__tab--vitality" data-c="vitality" title="Живучесть">${RAIL_ICONS.vitality}</button>
+        <button class="rail__tab rail__tab--spirit" data-c="spirit" title="Дух">${RAIL_ICONS.spirit}</button>
+        <button class="rail__tab rail__tab--search" data-c="search" title="Поиск">${RAIL_ICONS.search}</button>
       </div>
-      <div class="field grow"><input id="iq" placeholder="Поиск предмета…"></div>
-    </div>
-    <div id="shop"></div></section>`;
-  $("#cattabs").onclick=e=>{
-    const b=e.target.closest("button"); if(!b)return;
-    shopCat=b.dataset.c;
-    document.querySelectorAll("#cattabs button").forEach(x=>x.classList.toggle("active",x===b));
-    drawShop();
+      <div class="catalog__wrap"><div class="catalog__sheet">
+        <span class="doodle d1">✦</span><span class="doodle d2">◎</span><span class="doodle d3">✚</span>
+        <div class="catalog__top">
+          <div id="sign"></div>
+          <label class="slip">${RAIL_ICONS.search}<input id="iq" placeholder="Поиск по лавке…" autocomplete="off"></label>
+        </div>
+        <div class="catalog__grid" id="cgrid"></div>
+      </div></div>
+    </div></section>`;
+  $("#rail").onclick=e=>{
+    const b=e.target.closest(".rail__tab"); if(!b)return;
+    if(b.dataset.c==="search"){$("#iq").focus();return;}
+    shopCat=b.dataset.c; drawShop();
   };
   $("#iq").oninput=e=>{shopQ=e.target.value.trim();drawShop();};
   drawShop();
 }
-
 /* ================= ВИД: ПОИСК ИГРОКА ================= */
 function parseInput(raw){
   const s=raw.trim();
@@ -224,7 +258,6 @@ function renderSearch(){
     }catch(err){$("#pres").innerHTML=errorHTML(err);}
   };
 }
-
 /* ================= ВИД: ПРОФИЛЬ ================= */
 async function renderPlayer(id){
   const [profiles,rank,stats,matches,ranks]=await Promise.all([
@@ -291,13 +324,12 @@ async function renderPlayer(id){
         </div>
         <div class="panel">
           <div class="kicker">последние матчи</div>
-          ${ms.length?ms.map(matchRow).join("") :emptyHTML("Матчей нет в базе")}
+          ${ms.length?ms.map(matchRow).join(""):emptyHTML("Матчей нет в базе")}
           ${total.m===0?`<p class="hint">Игрок не делился матчами. Чтобы его матчи попадали в базу, поставь ingest-инструмент с deadlock-api.com.</p>`:""}
         </div>
       </div>
     </div></section>`;
 }
-
 /* ================= ВИД: МЕТА ================= */
 function fillTicker(rows){
   const s=rows.slice(0,12).map(r=>{
@@ -332,24 +364,20 @@ async function renderMeta(){
       }).join("")}
     </div></section>`;
 }
-
 /* ================= ВИД: БИБЛИОТЕКА БИЛДОВ ================= */
 async function renderLibrary(){
   const builds=await api("/v1/builds?limit=60",3600e3);
   const list=builds||[];
-  const cards=list.map(b=>`
-    <div class="panel build">
-      <div class="build__head"><h3>${esc(b.hero_build?.name||"Билд")}</h3><span class="chip chip--gold">♥ ${nf(b.num_favorites||0)}</span></div>
-      <div class="build__author mono">герой #${b.hero_id}</div>
-      ${b.hero_build?.description?`<p class="build__desc">${esc(b.hero_build.description.slice(0,240))}</p>`:""}
-      <div class="bcat__row">
-        ${(b.hero_build?.details?.mod_categories||[]).map(c=>(c.mods||[]).map(m=>{
-          const it=S.itemById.get(m.ability_id);
-          return it?`<img data-tip="${it.id}" src="${it.shop_image_webp||it.shop_image}" title="${esc(it.name)}${m.annotation?" — "+esc(m.annotation):""}">`:"";
-        }).join("")).join("")}
-      </div>
-      <a class="btn btn--ghost" href="#/hero/${b.hero_id}" style="margin-top:12px">к герою →</a>
-    </div>`).join("");
+  const cards=list.map(b=>`<div class="panel build">
+    <div class="build__head"><h3>${esc(b.hero_build?.name||"Билд")}</h3><span class="chip chip--gold">♥ ${nf(b.num_favorites||0)}</span></div>
+    <div class="build__author mono">герой #${b.hero_build?.hero_id??b.hero_id??"?"}</div>
+    ${b.hero_build?.description?`<p class="build__desc">${esc(b.hero_build.description.slice(0,240))}</p>`:""}
+    <div class="bcat__row">${(b.hero_build?.details?.mod_categories||[]).map(c=>(c.mods||[]).map(m=>{
+      const it=S.itemById.get(m.ability_id);
+      return it?`<img data-tip="${it.id}" src="${it.shop_image_webp||it.shop_image}" title="${esc(it.name)}${m.annotation?" — "+esc(m.annotation):""}">`:"";
+    }).join("")).join("")}</div>
+    <a class="btn btn--ghost" href="#/hero/${b.hero_build?.hero_id??b.hero_id??1}" style="margin-top:12px">к герою →</a>
+  </div>`).join("");
   $("#view").innerHTML=`<section class="section">
     <p class="kicker">// библиотека</p>
     <h1 class="sec-title">Библиотека <span class="grad">билдов</span></h1>
@@ -357,7 +385,6 @@ async function renderLibrary(){
     <div style="display:grid;gap:14px;margin-top:24px;max-width:860px">${cards||`<div class="empty">Билдов пока нет</div>`}</div>
   </section>`;
 }
-
 /* ================= РОУТЕР ================= */
 const routes=[
   [/^#\/hero\/(\d+)$/,m=>renderHero(+m[1])],
