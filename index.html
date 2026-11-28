@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOULVAULT — Deadlock: герои, предметы, билды, профили</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="grain"></div><div class="glow glow--gold"></div><div class="glow glow--violet"></div>
+
+<header class="topbar">
+  <a class="brand" href="#/heroes"><span class="brand__mark">◈</span><span class="brand__name">SOUL<em>VAULT</em></span></a>
+  <nav class="nav">
+    <a href="#/heroes">ГЕРОИ</a><a href="#/items">ПРЕДМЕТЫ</a><a href="#/builds">БИЛДЫ</a><a href="#/player">ИГРОК</a><a href="#/meta">МЕТА</a>
+  </nav>
+  <span class="live"><i></i>LIVE DATA</span>
+</header>
+<div class="ticker"><div class="ticker__row" id="tickerrow"><span>ЗАГРУЗКА МЕТА-ДАННЫХ…</span><span>ЗАГРУЗКА МЕТА-ДАННЫХ…</span></div></div>
+
+<main class="main" id="view"></main>
+
+<footer class="footer"><div class="footer__in">
+  <span>SOULVAULT — фан-проект. Не аффилирован с Valve. Deadlock и все ассеты © Valve Corporation.</span>
+  <span class="mono">данные: deadlock-api.com · обновление каждый патч</span>
+</div></footer>
+
+<div id="tip"></div>
+<div id="modal"></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
