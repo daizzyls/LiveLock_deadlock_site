@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SOULVAULT — Deadlock: герои, предметы, билды, профили</title>
+<title>SOULVAULT — Deadlock: герои, предметы, билды, профили и матчи</title>
+<meta name="description" content="SOULVAULT — трекер Deadlock: все герои и способности, каталог предметов как в игре, билды сообщества, полная история матчей и профили игроков через Steam.">
+<meta property="og:title" content="SOULVAULT — Deadlock Tracker">
+<meta property="og:description" content="Герои, предметы, билды, профили и каждый сыгранный матч Deadlock.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0a08'/%3E%3Cpath d='M16 4l10 12-10 12L6 16z' fill='%23e9b44c'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@400;700&family=Rye&family=Special+Elite&family=Caveat:wght@600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -17,6 +22,7 @@
   <nav class="nav">
     <a href="#/heroes">ГЕРОИ</a><a href="#/items">ПРЕДМЕТЫ</a><a href="#/builds">БИЛДЫ</a><a href="#/player">ИГРОК</a><a href="#/meta">МЕТА</a>
   </nav>
+  <div id="account"></div>
   <span class="live"><i></i>LIVE DATA</span>
 </header>
 <div class="ticker"><div class="ticker__row" id="tickerrow"><span>ЗАГРУЗКА МЕТА-ДАННЫХ…</span><span>ЗАГРУЗКА МЕТА-ДАННЫХ…</span></div></div>
@@ -25,12 +31,14 @@
 
 <footer class="footer"><div class="footer__in">
   <span>SOULVAULT — фан-проект. Не аффилирован с Valve. Deadlock и все ассеты © Valve Corporation.</span>
-  <span class="mono">данные: deadlock-api.com · обновление каждый патч</span>
+  <span class="mono">данные: deadlock-api.com · вход через Steam OpenID · обновление каждый патч</span>
 </div></footer>
 
 <div id="tip"></div>
 <div id="modal"></div>
+<div id="auth"></div>
 <div class="toasts" id="toasts"></div>
+<noscript><div class="errbox panel" style="margin:60px auto"><h2>Нужен JavaScript</h2><p class="sec-sub">SOULVAULT — живое приложение на данных API. Включи JavaScript.</p></div></noscript>
 
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>

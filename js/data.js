@@ -5,6 +5,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf=n=>Number(n||0).toLocaleString("ru-RU");
 const mmss=s=>Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0");
+const pick=(o,ks,d=null)=>{for(const k of ks){if(o&&o[k]!=null)return o[k]}return d};
 const cache=new Map();
 async function api(path,ttl=3600e3){
   const hit=cache.get(path);
@@ -22,7 +23,7 @@ async function api(path,ttl=3600e3){
   })();
   cache.set(path,{t:Date.now(),p}); p.catch(()=>cache.delete(path)); return p;
 }
-const S={heroes:[],heroById:new Map(),itemById:new Map(),itemByClass:new Map(),shop:[],upgradeMap:new Map(),meta:null,ranks:null,loaded:false};
+const S={heroes:[],heroById:new Map(),itemById:new Map(),itemByClass:new Map(),shop:[],upgradeMap:new Map(),meta:null,ranks:null,loaded:false,mp:{},hs:{}};
 async function loadCore(){
   if(S.loaded)return;
   const [heroes,items]=await Promise.all([
@@ -82,7 +83,104 @@ const emptyHTML=t=>`<div class="empty">${esc(t)}</div>`;
 const errorHTML=e=>`<div class="errbox panel"><h2>Что-то сломалось</h2>
   <p class="sec-sub">${esc(e.message||e)}</p><br><button class="btn btn--gold" onclick="route()">Повторить</button></div>`;
 
-/* ================= ТУЛТИП ПРЕДМЕТА (вид как в игре) ================= */
+/* ================= STEAM-ВХОД (OpenID) ================= */
+const SESSION_KEY="sv_session";
+function getSession(){try{return JSON.parse(localStorage.getItem(SESSION_KEY)||"null")}catch{return null}}
+function setSession(s){try{localStorage.setItem(SESSION_KEY,JSON.stringify(s))}catch{} window.renderAccount&&renderAccount();}
+function logout(){localStorage.removeItem(SESSION_KEY);window.renderAccount&&renderAccount();toast("Вы вышли из аккаунта");route();}
+function steamLogin(){
+  if(location.protocol==="file:"){openAuth("Steam-вход работает только на хостинге (http/https). Залей сайт на GitHub Pages / Netlify — или войди по SteamID / ссылке ниже.");return;}
+  const ret=location.origin+location.pathname;
+  const p=new URLSearchParams({
+    "openid.ns":"http://specs.openid.net/auth/2.0",
+    "openid.mode":"checkid_setup",
+    "openid.return_to":ret,
+    "openid.realm":location.origin+"/",
+    "openid.identity":"http://specs.openid.net/auth/2.0/identifier_select",
+    "openid.claimed_id":"http://specs.openid.net/auth/2.0/identifier_select"
+  });
+  location.href="https://steamcommunity.com/openid/login?"+p.toString();
+}
+function handleSteamReturn(){
+  const q=new URLSearchParams(location.search);
+  const claimed=q.get("openid.claimed_id")||"";
+  const m=claimed.match(/steamcommunity\.com\/openid\/id\/(\d{17})/);
+  if(m){
+    const sid=m[1], acc=Number(BigInt(sid)-76561197960265728n);
+    setSession({steamid:sid,accountId:acc,ts:Date.now()});
+    history.replaceState(null,"",location.pathname);
+    toast("Вход через Steam выполнен","ok");
+    location.hash="#/player/"+acc;
+    return true;
+  }
+  if(q.get("openid.mode")==="cancel"){history.replaceState(null,"",location.pathname);toast("Вход через Steam отменён","err");}
+  return false;
+}
+function parseInput(raw){
+  const s=String(raw||"").trim();
+  const pr=s.match(/steamcommunity\.com\/profiles\/(\d{17})/);
+  if(pr)return{id:Number(BigInt(pr[1])-76561197960265728n)};
+  const van=s.match(/steamcommunity\.com\/id\/([^/?#]+)/);
+  if(van)return{q:van[1]};
+  if(/^7656\d{13}$/.test(s))return{id:Number(BigInt(s)-76561197960265728n)};
+  if(/^\d{1,10}$/.test(s))return{id:+s};
+  return{q:s};
+}
+function openAuth(msg){
+  $("#auth").innerHTML=`<div class="auth__box panel">
+    <p class="kicker">// вход</p><h2 style="margin-bottom:10px">Свой профиль</h2>
+    ${msg?`<p class="auth__msg">${esc(msg)}</p>`:""}
+    <form id="authform" class="toolbar" style="margin:0">
+      <div class="field grow"><input id="authid" placeholder="SteamID64 / ссылка / account_id" autocomplete="off"></div>
+      <button class="btn btn--gold" type="submit">Войти</button>
+    </form>
+    <p class="hint">данные публичные — вход нужен только чтобы быстро открывать свой профиль</p>
+    <button class="btn btn--ghost btn--sm" style="margin-top:10px" onclick="closeAuth()">Закрыть</button>
+  </div>`;
+  $("#auth").classList.add("show");
+  $("#authform").onsubmit=e=>{
+    e.preventDefault();
+    const p=parseInput($("#authid").value);
+    if(!p.id){toast("Не распознал SteamID — вставь ссылку на профиль или числовой ID","err");return;}
+    setSession({accountId:p.id,manual:true,ts:Date.now()});
+    closeAuth();toast("Профиль сохранён","ok");location.hash="#/player/"+p.id;
+  };
+  setTimeout(()=>$("#authid")?.focus(),50);
+}
+function closeAuth(){$("#auth").classList.remove("show");}
+window.closeAuth=closeAuth;window.logout=logout;window.steamLogin=steamLogin;window.openAuth=openAuth;
+$("#auth").addEventListener("click",e=>{if(e.target.id==="auth")closeAuth();});
+
+/* ================= НОРМАЛИЗАЦИЯ МАТЧА ================= */
+function normalizeMatch(md){
+  const info=md?.match_info||md||{};
+  const raw=pick(info,["players"],pick(md,["players"],[]))||[];
+  const players=raw.map(p=>({
+    account_id:pick(p,["account_id","accountId"]),
+    hero_id:pick(p,["hero_id","heroId"]),
+    team:pick(p,["team_id","team","player_team"],0),
+    kills:pick(p,["kills","player_kills","total_kills"],0),
+    deaths:pick(p,["deaths","player_deaths"],0),
+    assists:pick(p,["assists","player_assists"],0),
+    souls:pick(p,["net_worth","networth","souls"],0),
+    level:pick(p,["hero_level","level"],0),
+    damage:pick(p,["player_damage","total_player_damage","damage"],0),
+    badge:pick(p,["ranked_display_badge","badge"]),
+    items:(pick(p,["items","item_ids","mods"],[])||[])
+      .map(x=>typeof x==="object"?pick(x,["ability_id","item_id","id"]):x).filter(Boolean)
+  }));
+  return {
+    id:pick(info,["match_id","id"]),
+    start:pick(info,["start_time","match_start_time"]),
+    duration:pick(info,["duration_s","match_duration_s","duration"]),
+    winner:pick(info,["winning_team","match_result","winner"]),
+    game_mode:pick(info,["game_mode"]),
+    match_mode:pick(info,["match_mode"]),
+    players
+  };
+}
+
+/* ================= ТУЛТИП ПРЕДМЕТА ================= */
 const CATCOLOR={weapon:"var(--weapon)",vitality:"var(--vitality)",spirit:"var(--spirit)"};
 const CATNAME={weapon:"Оружие",vitality:"Живучесть",spirit:"Дух"};
 const normCat=i=>i.item_slot_type==="armor"?"vitality":i.item_slot_type==="tech"?"spirit":(i.item_slot_type||"weapon");
@@ -90,7 +188,6 @@ const soulSVG=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c3.2 4.
 const clockSVG=`<svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>`;
 const signOf=p=>p.prefix==="{s:sign}"&&Number(p.value)>0?"+":"";
 const usableP=p=>p&&p.label!=null&&!(p.disable_value!=null&&String(p.value)===String(p.disable_value))&&Number(p.value)!==0;
-
 function tipHTML(it){
   const cat=normCat(it), props=it.properties||{};
   const secs=(it.tooltip_sections||[]).flatMap(s=>s.section_attributes||[]);
@@ -98,7 +195,7 @@ function tipHTML(it){
   const normNames=secs.flatMap(a=>a.properties||[]);
   let mods=Object.entries(props).filter(([n,p])=>usableP(p)&&!impNames.has(n)&&(p.provided_property_type||p.prefix==="{s:sign}"));
   const elev=[...impNames].map(n=>props[n]).filter(usableP);
-  const small=normNames.map(n=>props[n]).filter(p=>usableP(p)&&!impNames.has(Object.keys(props).find(k=>props[k]===p)));
+  const small=normNames.map(n=>props[n]).filter(usableP);
   if(!mods.length&&!elev.length&&!small.length)mods=Object.entries(props).filter(([n,p])=>usableP(p)).slice(0,4);
   const cd=props.AbilityCooldown, cdv=cd&&Number(cd.value)>0?Number(cd.value):null;
   const active=it.is_active_item||(it.activation&&it.activation!=="passive");
@@ -154,4 +251,4 @@ function openModal(id){
 function closeModal(){$("#modal").classList.remove("show");}
 window.closeModal=closeModal;
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal();});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeModal();closeAuth();}});

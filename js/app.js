@@ -1,3 +1,26 @@
+/* ================= АККАУНТ В ТОПБАРЕ ================= */
+const STEAM_ICO=`<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-10 9.6l5.4 2.2a2.8 2.8 0 0 1 1.6-.5l2.4-3.5v-.1a3.8 3.8 0 1 1 3.8 3.8h-.1l-3.4 2.5c0 .1 0 .2 0 .3a2.8 2.8 0 0 1-5.6.4L2.4 15A10 10 0 1 0 12 2zm-4.7 13.2 1.2.5a2.1 2.1 0 1 0 1.1-2.7l1.3.5a1.6 1.6 0 1 1-1.2 2.9l-2.4-1.2zm9.9-5.5a2.5 2.5 0 1 0-2.5 2.5 2.5 2.5 0 0 0 2.5-2.5zm-4.4 0a1.9 1.9 0 1 1 1.9 1.9 1.9 1.9 0 0 1-1.9-1.9z"/></svg>`;
+async function renderAccount(){
+  const box=$("#account"); const s=getSession();
+  if(!s){box.innerHTML=`<button class="btn btn--steam" onclick="steamLogin()">${STEAM_ICO} ВОЙТИ ЧЕРЕЗ STEAM</button>`;return;}
+  box.innerHTML=`<div class="acct"><button class="acct__btn" id="acctbtn"><span class="acct__name">id ${s.accountId}</span> ▾</button>
+    <div class="acct__menu" id="acctmenu">
+      <a class="acct__item" href="#/player/${s.accountId}">Мой профиль</a>
+      <a class="acct__item" href="#/player/${s.accountId}/matches">Мои матчи</a>
+      <button class="acct__item" onclick="openAuth()">Сменить аккаунт</button>
+      <button class="acct__item acct__item--danger" onclick="logout()">Выйти</button>
+    </div></div>`;
+  $("#acctbtn").onclick=e=>{e.stopPropagation();$("#acctmenu").classList.toggle("show");};
+  try{
+    const p=(await api("/v1/players/steam?account_ids="+s.accountId,600e3))[0];
+    if(p&&getSession()?.accountId===s.accountId){
+      $("#acctbtn").innerHTML=`<img class="acct__ava" src="${p.avatar}" alt=""><span class="acct__name">${esc(p.personaname)}</span> ▾`;
+    }
+  }catch{}
+}
+document.addEventListener("click",e=>{if(!e.target.closest(".acct"))$("#acctmenu")?.classList.remove("show");});
+window.renderAccount=renderAccount;
+
 /* ================= ВИД: ГЕРОИ ================= */
 function heroCard(h){
   return `<a class="hero-card" href="#/hero/${h.id}">
@@ -83,7 +106,8 @@ function buildCard(row,authorById){
   const desc=(b.description||"").trim();
   return `<div class="panel build">
     <div class="build__head"><h3>${esc(b.name||"Билд")}</h3><span class="chip chip--gold">♥ ${nf(row.num_favorites)}</span></div>
-    <div class="build__author mono">${author?`<img src="${author.avatar}" alt="">`:""}${esc(author?.personaname||("id "+b.author_account_id))}</div>
+    <div class="build__author mono">${author?`<img src="${author.avatar}" alt="">`:""}
+      <a href="#/player/${b.author_account_id}">${esc(author?.personaname||("id "+b.author_account_id))}</a></div>
     ${desc?`<p class="build__desc">${esc(desc.slice(0,280))}${desc.length>280?"…":""}</p>`:""}
     ${cats}
     ${ord?`<div class="kicker" style="margin:14px 0 6px">раскачка автора</div><div class="ordmini-row">${ord}</div>`:""}
@@ -214,32 +238,23 @@ function renderItems(){
   drawShop();
 }
 /* ================= ВИД: ПОИСК ИГРОКА ================= */
-function parseInput(raw){
-  const s=raw.trim();
-  const pr=s.match(/steamcommunity\.com\/profiles\/(\d{17})/);
-  if(pr)return{id:Number(BigInt(pr[1])-76561197960265728n)};
-  const van=s.match(/steamcommunity\.com\/id\/([^/?#]+)/);
-  if(van)return{q:van[1]};
-  if(/^7656\d{13}$/.test(s))return{id:Number(BigInt(s)-76561197960265728n)};
-  if(/^\d{1,10}$/.test(s))return{id:+s};
-  return{q:s};
-}
 function recentGet(){try{return JSON.parse(localStorage.getItem("sv_recent")||"[]")}catch{return[]}}
 function recentPush(p){
   const r=recentGet().filter(x=>x.id!==p.id); r.unshift(p);
   try{localStorage.setItem("sv_recent",JSON.stringify(r.slice(0,6)))}catch{}
 }
 function renderSearch(){
-  const recent=recentGet();
+  const recent=recentGet(), s=getSession();
   $("#view").innerHTML=`<section class="section" style="max-width:760px">
     <p class="kicker">// досье</p>
     <h1 class="sec-title">Найти <span class="grad">игрока</span></h1>
-    <p class="sec-sub">Ник, SteamID64, ссылка на профиль или account_id.</p>
+    <p class="sec-sub">Ник, SteamID64, ссылка на профиль или account_id. Или войди через Steam сверху.</p>
     <form class="toolbar" id="pform">
       <div class="field grow"><input id="pq" placeholder="например junie или 76561198014121635" autocomplete="off"></div>
       <button class="btn btn--gold" type="submit">Искать</button>
     </form>
     <p class="hint">поиск по нику ищет среди игроков, которых видел API · vanity-ссылки /id/… ищутся как ник</p>
+    ${s?`<div class="pres"><a class="prow" href="#/player/${s.accountId}"><b>→ Мой профиль (id ${s.accountId})</b></a></div>`:""}
     ${recent.length?`<div class="kicker" style="margin-top:22px">недавние</div><div class="pres">${recent.map(r=>
       `<a class="prow" href="#/player/${r.id}"><img src="${r.avatar||""}" alt="">${esc(r.name)}<span class="mono">id ${r.id}</span></a>`).join("")}</div>`:""}
     <div id="pres"></div></section>`;
@@ -259,76 +274,314 @@ function renderSearch(){
   };
 }
 /* ================= ВИД: ПРОФИЛЬ ================= */
-async function renderPlayer(id){
-  const [profiles,rank,stats,matches,ranks]=await Promise.all([
+function outcomePill(m){
+  if(m.abandoned_time_s>0)return`<span class="pill pill--draw">ЛИВ</span>`;
+  if(m.player_match_outcome===1)return`<span class="pill pill--win">ПОБЕДА</span>`;
+  if(m.player_match_outcome===2)return`<span class="pill pill--loss">ПОРАЖЕНИЕ</span>`;
+  return`<span class="pill pill--draw">НИЧЬЯ</span>`;
+}
+function matchRowHTML(m,pid){
+  const h=S.heroById.get(m.hero_id);
+  const date=new Date(m.start_time*1000).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"});
+  const delta=m.ranked_delta!=null?`<span class="${m.ranked_delta>=0?"delta-up":"delta-down"}">${m.ranked_delta>=0?"+":""}${m.ranked_delta}</span>`:"";
+  return `<a class="mrow" href="#/match/${m.match_id}" data-ctx="${pid}">${outcomePill(m)}
+    <img src="${h?.images?.icon_image_small_webp||""}" title="${esc(h?.name||"hero "+m.hero_id)}" alt="">
+    <span class="kda">${m.player_kills}/${m.player_deaths}/${m.player_assists}</span>
+    <span class="mono" style="color:var(--mut)">ур. ${m.hero_level}</span>
+    ${m.ranked_display_badge!=null?`<span class="chip chip--violet">RANKED ${delta}</span>`:""}
+    <span class="meta"><span class="soul">◈</span> ${nf(m.net_worth)} · ${mmss(m.match_duration_s)} · ${date}</span>
+  </a>`;
+}
+function streaks(matches){
+  const sorted=[...matches].sort((a,b)=>b.start_time-a.start_time);
+  let cur=0,curType=null,bestW=0,run=0;
+  for(const m of sorted){
+    const w=m.player_match_outcome===1;
+    if(curType===null){curType=w;cur=1;}
+    else if(w===curType)cur++;
+    else break;
+  }
+  for(const m of sorted){ if(m.player_match_outcome===1){run++;bestW=Math.max(bestW,run);}else run=0; }
+  return {cur,curType,bestW};
+}
+async function renderPlayer(id,tab){
+  tab=tab||"overview";
+  const [profiles,rank,stats,matches,ranks,region]=await Promise.all([
     api("/v1/players/steam?account_ids="+id,600e3),
     api("/v1/players/"+id+"/rank",300e3).catch(()=>null),
     api("/v1/players/hero-stats?account_ids="+id,300e3).catch(()=>[]),
     api("/v1/players/"+id+"/match-history",300e3).catch(()=>[]),
-    loadRanks().catch(()=>new Map())
+    loadRanks().catch(()=>new Map()),
+    api("/v1/players/"+id+"/region",3600e3).catch(()=>null)
   ]);
   const p=profiles[0]; if(!p)throw new Error("Профиль не найден");
   recentPush({id,name:p.personaname,avatar:p.avatar});
   const total=stats.reduce((a,s)=>({m:a.m+s.matches_played,w:a.w+s.wins,k:a.k+s.kills,d:a.d+s.deaths,a:a.a+s.assists,
-    t:a.t+s.time_played,nw:a.nw+s.networth_per_min*s.time_played,dmg:a.dmg+s.damage_per_min*s.time_played}),
-    {m:0,w:0,k:0,d:0,a:0,t:0,nw:0,dmg:0});
-  const top=[...stats].sort((a,b)=>b.matches_played-a.matches_played).slice(0,8);
+    t:a.t+s.time_played,nw:a.nw+s.networth_per_min*s.time_played,dmg:a.dmg+s.damage_per_min*s.time_played,
+    acc:a.acc+(s.accuracy||0)*s.matches_played,crit:a.crit+(s.crit_shot_rate||0)*s.matches_played}),
+    {m:0,w:0,k:0,d:0,a:0,t:0,nw:0,dmg:0,acc:0,crit:0});
+  const ms=[...matches].sort((a,b)=>b.start_time-a.start_time);
+  const soulsTotal=ms.reduce((s,m)=>s+(m.net_worth||0),0);
+  const durAvg=ms.length?ms.reduce((s,m)=>s+(m.match_duration_s||0),0)/ms.length:0;
+  const st=streaks(ms);
+  const regionVal=pick(region,["region","name"],typeof region==="string"?region:null);
   const ri=rank?ranks.get(rank.rank):null;
   const badge=ri?.images?.["subrank"+rank.subrank+"_webp"]||ri?.images?.large_webp||"";
   const roman=["I","II","III","IV","V","VI"][rank?.subrank-1]||"";
-  const ms=[...matches].sort((a,b)=>b.start_time-a.start_time).slice(0,15);
-  const matchRow=m=>{
-    const h=S.heroById.get(m.hero_id);
-    const win=m.player_match_outcome===1, loss=m.player_match_outcome===2;
-    const pill=m.abandoned_time_s>0?`<span class="pill pill--draw">ЛИВ</span>`
-      :win?`<span class="pill pill--win">ПОБЕДА</span>`:loss?`<span class="pill pill--loss">ПОРАЖЕНИЕ</span>`
-      :`<span class="pill pill--draw">НИЧЬЯ</span>`;
-    const date=new Date(m.start_time*1000).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"});
-    const delta=m.ranked_delta!=null?`<span class="${m.ranked_delta>=0?"delta-up":"delta-down"}">${m.ranked_delta>=0?"+":""}${m.ranked_delta}</span>`:"";
-    return `<div class="mrow">${pill}
-      <img src="${h?.images?.icon_image_small_webp||""}" title="${esc(h?.name||"hero "+m.hero_id)}" alt="">
-      <span class="kda">${m.player_kills}/${m.player_deaths}/${m.player_assists}</span>
-      <span class="mono" style="color:var(--mut)">ур. ${m.hero_level}</span>
-      ${m.ranked_display_badge!=null?`<span class="chip chip--violet">RANKED ${delta}</span>`:""}
-      <span class="meta"><span class="soul">◈</span> ${nf(m.net_worth)} · ${mmss(m.match_duration_s)} · ${date}</span>
-    </div>`;
-  };
+  const sess=getSession();
+  const tabs=[["overview","Обзор",""],["matches","Матчи",ms.length],["heroes","Герои",stats.length],
+    ["mates","Тиммейты",""],["enemies","Соперники",""],["builds","Билды",""]];
   $("#view").innerHTML=`<section class="section">
     <a class="back" href="#/player">← поиск игрока</a>
-    <div class="profile">
-      <aside class="panel pcard">
-        <div class="avatar-wrap"><div class="avatar-ring"></div><img class="avatar" src="${p.avatarfull}" alt=""></div>
-        <h2>${esc(p.personaname)}</h2>
-        ${badge?`<img class="rankimg" src="${badge}" alt="ранг">`:""}
-        ${ri?`<div class="rankname">${esc(ri.name)} ${roman}</div>`:`<div class="rankname" style="color:var(--mut)">ранг неизвестен</div>`}
-        <p class="mono" style="color:var(--mut)">account_id ${id}</p>
-        <a class="btn btn--ghost" href="${p.profileurl}" target="_blank" rel="noopener">Steam ↗</a>
-      </aside>
-      <div style="display:grid;gap:18px">
-        <div class="stat-tiles">
-          <div class="stat-tile"><b>${nf(total.m)}</b><span>МАТЧЕЙ</span></div>
-          <div class="stat-tile"><b>${total.m?(total.w/total.m*100).toFixed(1):0}%</b><span>ВИНРЕЙТ</span></div>
-          <div class="stat-tile"><b>${(total.k/Math.max(1,total.d)).toFixed(2)}</b><span>K/D</span></div>
-          <div class="stat-tile"><b>${nf(p.matches_played_last_30d)}</b><span>ЗА 30 ДНЕЙ</span></div>
+    <div class="phead panel">
+      <div class="avatar-wrap"><div class="avatar-ring"></div><img class="avatar" src="${p.avatarfull}" alt=""></div>
+      <div class="phead__id">
+        <h1>${esc(p.personaname)}</h1>
+        <div class="phead__chips">
+          ${sess?.accountId===id?`<span class="chip chip--green">ЭТО ВЫ</span>`:""}
+          ${regionVal?`<span class="chip">${esc(regionVal)}</span>`:""}
+          <span class="chip">id ${id}</span>
+          <span class="chip">${nf(p.matches_played_last_30d)} игр / 30 дн</span>
         </div>
-        <div class="panel">
-          <div class="kicker">топ герои · ${total.t?Math.round(total.nw/total.t):0} душ/мин · ${total.t?Math.round(total.dmg/total.t):0} урона/мин</div>
-          ${top.length?`<table class="ptable"><tbody>${top.map(s=>{
-            const h=S.heroById.get(s.hero_id), wr=s.wins/s.matches_played*100;
-            return `<tr><td><a class="hcell" href="#/hero/${s.hero_id}"><img src="${h?.images?.icon_image_small_webp||""}" alt="">${esc(h?.name||"?")}</a></td>
-              <td>${s.matches_played} игр</td>
-              <td><div class="wrbar"><b style="width:${Math.min(100,wr)}%"></b></div></td>
-              <td class="gold mono">${wr.toFixed(0)}%</td>
-              <td class="mono">${(s.kills/s.matches_played).toFixed(1)}/${(s.deaths/s.matches_played).toFixed(1)}/${(s.assists/s.matches_played).toFixed(1)}</td></tr>`;
-          }).join("")}</tbody></table>`:emptyHTML("Нет данных по героям")}
-        </div>
-        <div class="panel">
-          <div class="kicker">последние матчи</div>
-          ${ms.length?ms.map(matchRow).join(""):emptyHTML("Матчей нет в базе")}
-          ${total.m===0?`<p class="hint">Игрок не делился матчами. Чтобы его матчи попадали в базу, поставь ingest-инструмент с deadlock-api.com.</p>`:""}
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn--ghost btn--sm" href="${p.profileurl}" target="_blank" rel="noopener">Steam ↗</a>
+          ${sess?.accountId!==id?`<button class="btn btn--ghost btn--sm" onclick='openAuth("Вставь свой SteamID или ссылку — сохраним как твой профиль.")'>Это я</button>`:""}
         </div>
       </div>
-    </div></section>`;
+      <div class="phead__rank">
+        ${badge?`<img src="${badge}" alt="ранг">`:""}
+        <div class="rankname">${ri?esc(ri.name)+" "+roman:"ранг неизвестен"}</div>
+      </div>
+    </div>
+    <nav class="ptabs">${tabs.map(([k,l,c])=>
+      `<a href="#/player/${id}${k==="overview"?"":"/"+k}" class="${tab===k?"active":""}">${l}${c!==""?` <span class="cnt">${c}</span>`:""}</a>`).join("")}</nav>
+    <div id="ptab"></div>
+  </section>`;
+  const box=$("#ptab");
+  if(tab==="overview"){
+    const top=[...stats].sort((a,b)=>b.matches_played-a.matches_played).slice(0,5);
+    box.innerHTML=`
+      <div class="stat-tiles">
+        <div class="stat-tile"><b>${nf(total.m)}</b><span>МАТЧЕЙ</span></div>
+        <div class="stat-tile"><b>${total.m?(total.w/total.m*100).toFixed(1):0}%</b><span>ВИНРЕЙТ</span></div>
+        <div class="stat-tile"><b>${(total.k/Math.max(1,total.d)).toFixed(2)}</b><span>K/D</span></div>
+        <div class="stat-tile"><b>${nf(soulsTotal)}</b><span>ДУШ ВСЕГО</span></div>
+        <div class="stat-tile"><b>${(total.t/3600).toFixed(0)}ч</b><span>В ИГРЕ</span></div>
+        <div class="stat-tile"><b>${mmss(durAvg)}</b><span>СР. ДЛИТЕЛЬНОСТЬ</span></div>
+        <div class="stat-tile"><b>${total.m?(total.acc/total.m*100).toFixed(0):0}%</b><span>ТОЧНОСТЬ</span></div>
+        <div class="stat-tile"><b>${st.curType===null?"—":(st.curType?"+":"−")+st.cur}</b><span>ТЕКУЩАЯ СЕРИЯ</span></div>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <div class="kicker">сводка</div>
+        <div class="kv">
+          <div><span>Убийств / смертей / ассистов</span><b>${nf(total.k)} / ${nf(total.d)} / ${nf(total.a)}</b></div>
+          <div><span>Душ в минуту</span><b>${total.t?Math.round(total.nw/total.t):0}</b></div>
+          <div><span>Урона в минуту</span><b>${total.t?Math.round(total.dmg/total.t):0}</b></div>
+          <div><span>Крит-шанс</span><b>${total.m?(total.crit/total.m*100).toFixed(0):0}%</b></div>
+          <div><span>Лучшая серия побед</span><b>${st.bestW}</b></div>
+          <div><span>Героев сыграно</span><b>${stats.length}</b></div>
+          <div><span>Матчей в базе истории</span><b>${nf(ms.length)}</b></div>
+          <div><span>Последний матч</span><b>${ms[0]?new Date(ms[0].start_time*1000).toLocaleDateString("ru-RU"):"—"}</b></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <div class="kicker">топ герои · <a href="#/player/${id}/heroes" style="color:var(--gold)">все →</a></div>
+        ${top.length?`<table class="ptable"><tbody>${top.map(s=>{
+          const h=S.heroById.get(s.hero_id), wr=s.wins/s.matches_played*100;
+          return `<tr><td><a class="hcell" href="#/hero/${s.hero_id}"><img src="${h?.images?.icon_image_small_webp||""}" alt="">${esc(h?.name||"?")}</a></td>
+            <td>${s.matches_played} игр</td>
+            <td><div class="wrbar"><b style="width:${Math.min(100,wr)}%"></b></div></td>
+            <td class="gold mono">${wr.toFixed(0)}%</td>
+            <td class="mono">${(s.kills/s.matches_played).toFixed(1)}/${(s.deaths/s.matches_played).toFixed(1)}/${(s.assists/s.matches_played).toFixed(1)}</td></tr>`;
+        }).join("")}</tbody></table>`:emptyHTML("Нет данных по героям")}
+      </div>
+      <div class="panel" style="margin-top:16px">
+        <div class="kicker">последние матчи · <a href="#/player/${id}/matches" style="color:var(--gold)">все ${nf(ms.length)} →</a></div>
+        ${ms.slice(0,5).map(m=>matchRowHTML(m,id)).join("")||emptyHTML("Матчей нет в базе")}
+        ${total.m===0?`<p class="hint">Игрок не делился матчами. Чтобы его матчи попадали в базу, поставь ingest-инструмент с deadlock-api.com.</p>`:""}
+      </div>`;
+  }
+  else if(tab==="matches"){
+    if(!S.mp[id])S.mp[id]={page:0,size:25,hero:"all",mode:"all",res:"all",sort:"new"};
+    const stt=S.mp[id];
+    const heroOpts=[...new Set(ms.map(m=>m.hero_id))].map(hid=>({hid,name:S.heroById.get(hid)?.name||"#"+hid}))
+      .sort((a,b)=>a.name.localeCompare(b.name,"ru"));
+    box.innerHTML=`<div class="panel">
+      <div class="kicker">вся история · ${nf(ms.length)} матчей</div>
+      <div class="pfilters">
+        <select class="mini-select" id="fhero"><option value="all">Все герои</option>${heroOpts.map(o=>`<option value="${o.hid}">${esc(o.name)}</option>`).join("")}</select>
+        <select class="mini-select" id="fmode"><option value="all">Все режимы</option><option value="ranked">Рейтинговые</option><option value="unranked">Обычные</option><option value="brawl">Street Brawl</option></select>
+        <select class="mini-select" id="fres"><option value="all">Любой итог</option><option value="win">Победы</option><option value="loss">Поражения</option></select>
+        <select class="mini-select" id="fsort"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="kills">По убийствам</option><option value="dur">По длительности</option></select>
+        <select class="mini-select" id="fsize"><option value="25">25 / стр</option><option value="50">50 / стр</option><option value="100">100 / стр</option></select>
+      </div>
+      <div id="mlist"></div><div class="pager" id="mpager"></div>
+    </div>`;
+    $("#fhero").value=stt.hero;$("#fmode").value=stt.mode;$("#fres").value=stt.res;$("#fsort").value=stt.sort;$("#fsize").value=String(stt.size);
+    const drawM=()=>{
+      let list=ms.filter(m=>
+        (stt.hero==="all"||m.hero_id===+stt.hero)&&
+        (stt.mode==="all"||(stt.mode==="ranked"&&m.ranked_display_badge!=null)||(stt.mode==="unranked"&&m.ranked_display_badge==null&&m.game_mode!==4)||(stt.mode==="brawl"&&m.game_mode===4))&&
+        (stt.res==="all"||(stt.res==="win"&&m.player_match_outcome===1)||(stt.res==="loss"&&m.player_match_outcome===2)));
+      if(stt.sort==="old")list=[...list].reverse();
+      if(stt.sort==="kills")list=[...list].sort((a,b)=>b.player_kills-a.player_kills);
+      if(stt.sort==="dur")list=[...list].sort((a,b)=>b.match_duration_s-a.match_duration_s);
+      const pages=Math.max(1,Math.ceil(list.length/stt.size));
+      stt.page=Math.min(stt.page,pages-1);
+      const slice=list.slice(stt.page*stt.size,(stt.page+1)*stt.size);
+      $("#mlist").innerHTML=slice.map(m=>matchRowHTML(m,id)).join("")||emptyHTML("Под фильтры ничего не попало");
+      $("#mpager").innerHTML=`
+        <button data-act="prev" ${stt.page===0?"disabled":""}>← назад</button>
+        <span class="info">стр. ${stt.page+1} / ${pages} · ${nf(list.length)} матчей</span>
+        <button data-act="next" ${stt.page>=pages-1?"disabled":""}>вперёд →</button>`;
+    };
+    $("#mpager").onclick=e=>{
+      const b=e.target.closest("button"); if(!b||b.disabled)return;
+      stt.page+=b.dataset.act==="next"?1:-1; drawM();
+      $("#ptab").scrollIntoView({behavior:"smooth",block:"start"});
+    };
+    $("#fhero").onchange=e=>{stt.hero=e.target.value;stt.page=0;drawM();};
+    $("#fmode").onchange=e=>{stt.mode=e.target.value;stt.page=0;drawM();};
+    $("#fres").onchange=e=>{stt.res=e.target.value;stt.page=0;drawM();};
+    $("#fsort").onchange=e=>{stt.sort=e.target.value;stt.page=0;drawM();};
+    $("#fsize").onchange=e=>{stt.size=+e.target.value;stt.page=0;drawM();};
+    drawM();
+  }
+  else if(tab==="heroes"){
+    if(!S.hs[id])S.hs[id]={key:"matches_played",dir:-1};
+    const stt=S.hs[id];
+    const cols=[["name","Герой"],["matches_played","Игры"],["wr","Винрейт"],["kda","K/D/A"],["networth_per_min","Душ/мин"],["damage_per_min","Урон/мин"],["accuracy","Точность"],["last_played","Последний"]];
+    const val=(s,k)=>k==="name"?(S.heroById.get(s.hero_id)?.name||""):k==="wr"?s.wins/s.matches_played:k==="kda"?(s.kills+s.assists)/Math.max(1,s.deaths):s[k];
+    const drawH=()=>{
+      const list=[...stats].sort((a,b)=>{
+        const va=val(a,stt.key),vb=val(b,stt.key);
+        return (typeof va==="string"?va.localeCompare(vb,"ru"):va-vb)*stt.dir;
+      });
+      box.innerHTML=`<div class="panel"><div class="kicker">все герои игрока · клик по колонке — сортировка</div>
+        <div style="overflow-x:auto"><table class="ptable htable"><thead><tr>${cols.map(([k,l])=>
+          `<th data-k="${k}">${l}${stt.key===k?` <span class="arr">${stt.dir<0?"▼":"▲"}</span>`:""}</th>`).join("")}</tr></thead>
+        <tbody>${list.map(s=>{
+          const h=S.heroById.get(s.hero_id),wr=s.wins/s.matches_played*100;
+          return `<tr><td><a class="hcell" href="#/hero/${s.hero_id}"><img src="${h?.images?.icon_image_small_webp||""}" alt="">${esc(h?.name||"?")}</a></td>
+            <td>${s.matches_played}</td>
+            <td><div class="wrbar" style="display:inline-block;width:70px;vertical-align:middle"><b style="width:${Math.min(100,wr)}%"></b></div> <span class="gold mono">${wr.toFixed(0)}%</span></td>
+            <td class="mono">${(s.kills/s.matches_played).toFixed(1)}/${(s.deaths/s.matches_played).toFixed(1)}/${(s.assists/s.matches_played).toFixed(1)}</td>
+            <td class="mono">${Math.round(s.networth_per_min)}</td>
+            <td class="mono">${Math.round(s.damage_per_min)}</td>
+            <td class="mono">${((s.accuracy||0)*100).toFixed(0)}%</td>
+            <td class="mono">${new Date(s.last_played*1000).toLocaleDateString("ru-RU")}</td></tr>`;
+        }).join("")}</tbody></table></div></div>`;
+      box.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{
+        const k=th.dataset.k;
+        if(stt.key===k)stt.dir*=-1;else{stt.key=k;stt.dir=k==="name"?1:-1;}
+        drawH();
+      });
+    };
+    drawH();
+  }
+  else if(tab==="mates"||tab==="enemies"){
+    box.innerHTML=loaderHTML();
+    let rows=[];
+    try{rows=await api(`/v1/players/${id}/${tab}-stats`,600e3);}catch{}
+    rows=(rows||[]).map(r=>({...r,
+      aid:pick(r,["account_id","accountId"]),
+      m:pick(r,["matches_played","matches","games"],0),
+      w:pick(r,["wins"],0)})).filter(r=>r.aid&&r.m>0)
+      .sort((a,b)=>b.m-a.m).slice(0,30);
+    if(!rows.length){box.innerHTML=`<div class="panel">${emptyHTML(tab==="mates"?"Нет данных о тиммейтах":"Нет данных о соперниках")}</div>`;return;}
+    const ids=rows.map(r=>r.aid);
+    const pros=await api("/v1/players/steam?account_ids="+ids.join(","),600e3).catch(()=>[]);
+    const pm=new Map(pros.map(x=>[x.account_id,x]));
+    box.innerHTML=`<div class="panel"><div class="kicker">${tab==="mates"?"чаще всего в одной команде":"чаще всего против"} · клик — профиль</div>
+      <div class="pres" style="margin-top:6px">${rows.map(r=>{
+        const pr=pm.get(r.aid), wr=r.m?(r.w/r.m*100).toFixed(0):0;
+        return `<a class="prow" href="#/player/${r.aid}"><img src="${pr?.avatar||""}" alt="">
+          <b>${esc(pr?.personaname||("id "+r.aid))}</b>
+          <span class="mono">${r.m} игр · ${wr}% побед</span></a>`;
+      }).join("")}</div></div>`;
+  }
+  else if(tab==="builds"){
+    box.innerHTML=loaderHTML();
+    let builds=[];
+    try{builds=await api("/v1/builds/by-author/"+id,3600e3);}catch{}
+    builds=(builds||[]).sort((a,b)=>(b.num_favorites||0)-(a.num_favorites||0));
+    if(!builds.length){box.innerHTML=`<div class="panel">${emptyHTML("Игрок не публиковал билды")}</div>`;return;}
+    const authorById=new Map([[id,p]]);
+    box.innerHTML=`<div class="kicker">опубликованные билды · ${builds.length}</div>`+
+      builds.map(b=>{
+        const hid=b.hero_build?.hero_id;
+        return (hid?`<div class="kicker" style="margin:14px 0 6px"><a href="#/hero/${hid}" style="color:var(--gold)">${esc(S.heroById.get(hid)?.name||"герой #"+hid)}</a></div>`:"")+buildCard(b,authorById);
+      }).join("");
+  }
+}
+/* ================= ВИД: МАТЧ ================= */
+async function renderMatch(id){
+  const ctx=+sessionStorage.getItem("sv_ctx")||getSession()?.accountId||null;
+  let md=null;
+  try{md=normalizeMatch(await api("/v1/matches/"+id+"/metadata",3600e3));}catch{}
+  let ctxRow=null,ctxProfile=null;
+  if(ctx){
+    const hist=await api("/v1/players/"+ctx+"/match-history",300e3).catch(()=>[]);
+    ctxRow=hist.find(m=>m.match_id===id)||null;
+    ctxProfile=(await api("/v1/players/steam?account_ids="+ctx,600e3).catch(()=>[]))[0]||null;
+  }
+  const start=md?.start||ctxRow?.start_time, dur=md?.duration||ctxRow?.match_duration_s;
+  const winner=md?.winner??ctxRow?.match_result;
+  const mode=md?.match_mode??(ctxRow?.ranked_display_badge!=null?4:null);
+  const gmode=md?.game_mode??ctxRow?.game_mode;
+  const date=start?new Date(start*1000).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
+  let body="";
+  if(md&&md.players.length){
+    const ids=[...new Set(md.players.map(p=>p.account_id).filter(Boolean))];
+    const pros=ids.length?await api("/v1/players/steam?account_ids="+ids.join(","),3600e3).catch(()=>[]):[];
+    const pm=new Map(pros.map(x=>[x.account_id,x]));
+    const teams=[0,1].map(t=>md.players.filter(p=>Number(p.team)===t).sort((a,b)=>b.souls-a.souls));
+    const row=p=>{
+      const h=S.heroById.get(p.hero_id), pr=pm.get(p.account_id);
+      const me=p.account_id===ctx||p.account_id===getSession()?.accountId;
+      return `<div class="trow ${me?"me":""}">
+        <img class="hi" src="${h?.images?.icon_image_small_webp||""}" alt="">
+        <span class="trow__who">${pr?`<img class="av" src="${pr.avatar}" alt="">`:""}
+          ${p.account_id?`<a href="#/player/${p.account_id}">${esc(pr?.personaname||("id "+p.account_id))}</a>`:"<span>скрытый профиль</span>"}</span>
+        <span class="kda mono">${p.kills}/${p.deaths}/${p.assists}</span>
+        <span class="trow__num">◈ ${nf(p.souls)}</span>
+        <span class="mono" style="color:var(--mut)">ур.${p.level}</span>
+        ${p.items.length?`<span class="trow__items">${p.items.slice(0,16).map(iid=>{
+          const it=S.itemById.get(+iid); return it?`<img data-tip="${it.id}" src="${it.shop_image_webp||it.shop_image}" alt="${esc(it.name)}">`:"";
+        }).join("")}</span>`:""}
+      </div>`;
+    };
+    body=`<div class="teams">${teams.map((t,i)=>`<div class="panel">
+      <div class="team__head"><h3>Команда ${i+1}</h3>${winner===i?`<span class="pill pill--win">ПОБЕДА</span>`:winner!=null?`<span class="pill pill--loss">ПОРАЖЕНИЕ</span>`:""}</div>
+      ${t.map(row).join("")||emptyHTML("Нет игроков")}</div>`).join("")}</div>`;
+  }else if(ctxRow){
+    const h=S.heroById.get(ctxRow.hero_id);
+    body=`<div class="panel">
+      <div class="kicker">полные данные матча недоступны в базе · показываем твою строку</div>
+      <div class="trow me"><img class="hi" src="${h?.images?.icon_image_small_webp||""}" alt="">
+        <span class="trow__who"><b>${esc(ctxProfile?.personaname||("id "+ctx))}</b></span>
+        ${outcomePill(ctxRow)}
+        <span class="kda mono">${ctxRow.player_kills}/${ctxRow.player_deaths}/${ctxRow.player_assists}</span>
+        <span class="trow__num">◈ ${nf(ctxRow.net_worth)}</span>
+        <span class="mono" style="color:var(--mut)">ур.${ctxRow.hero_level} · ${mmss(ctxRow.match_duration_s)}</span></div>
+      <p class="hint">Метаданные старых матчей хранятся не всегда. Из профиля игрока доступны все его строки истории.</p>
+    </div>`;
+  }else{
+    body=`<div class="panel">${emptyHTML("Матч не найден в базе. Открой его из истории матчей игрока.")}</div>`;
+  }
+  $("#view").innerHTML=`<section class="section">
+    ${ctx?`<a class="back" href="#/player/${ctx}/matches">← к матчам ${esc(ctxProfile?.personaname||"игрока")}</a>`:`<a class="back" href="#/player">← поиск игрока</a>`}
+    <div class="matchhead">
+      <h1>Матч <span class="grad">#${id}</span></h1>
+      <div class="matchhead__chips">
+        <span class="chip">${date}</span>
+        ${dur?`<span class="chip">${mmss(dur)}</span>`:""}
+        ${mode===4?`<span class="chip chip--violet">RANKED</span>`:""}
+        ${gmode===4?`<span class="chip chip--gold">STREET BRAWL</span>`:""}
+      </div>
+    </div>
+    ${body}
+  </section>`;
 }
 /* ================= ВИД: МЕТА ================= */
 function fillTicker(rows){
@@ -366,29 +619,36 @@ async function renderMeta(){
 }
 /* ================= ВИД: БИБЛИОТЕКА БИЛДОВ ================= */
 async function renderLibrary(){
-  const builds=await api("/v1/builds?limit=60",3600e3);
-  const list=builds||[];
-  const cards=list.map(b=>`<div class="panel build">
-    <div class="build__head"><h3>${esc(b.hero_build?.name||"Билд")}</h3><span class="chip chip--gold">♥ ${nf(b.num_favorites||0)}</span></div>
-    <div class="build__author mono">герой #${b.hero_build?.hero_id??b.hero_id??"?"}</div>
-    ${b.hero_build?.description?`<p class="build__desc">${esc(b.hero_build.description.slice(0,240))}</p>`:""}
-    <div class="bcat__row">${(b.hero_build?.details?.mod_categories||[]).map(c=>(c.mods||[]).map(m=>{
-      const it=S.itemById.get(m.ability_id);
-      return it?`<img data-tip="${it.id}" src="${it.shop_image_webp||it.shop_image}" title="${esc(it.name)}${m.annotation?" — "+esc(m.annotation):""}">`:"";
-    }).join("")).join("")}</div>
-    <a class="btn btn--ghost" href="#/hero/${b.hero_build?.hero_id??b.hero_id??1}" style="margin-top:12px">к герою →</a>
-  </div>`).join("");
+  const builds=await api("/v1/builds?limit=60",3600e3).catch(()=>[]);
+  const ids=[...new Set((builds||[]).map(b=>b.hero_build?.author_account_id).filter(Boolean))];
+  const pros=ids.length?await api("/v1/players/steam?account_ids="+ids.join(","),3600e3).catch(()=>[]):[];
+  const pm=new Map(pros.map(x=>[x.account_id,x]));
   $("#view").innerHTML=`<section class="section">
     <p class="kicker">// библиотека</p>
     <h1 class="sec-title">Библиотека <span class="grad">билдов</span></h1>
-    <p class="sec-sub">Все билды игроков, которые есть в Deadlock — по данным API.</p>
-    <div style="display:grid;gap:14px;margin-top:24px;max-width:860px">${cards||`<div class="empty">Билдов пока нет</div>`}</div>
+    <p class="sec-sub">Билды игроков из самой игры. Автор — кликабельный профиль.</p>
+    <div class="toolbar">
+      <select id="bf" class="mini-select"><option value="all">Все герои</option>${S.heroes.map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join("")}</select>
+      <select id="bs" class="mini-select"><option value="fav">По популярности</option><option value="new">По новизне</option></select>
+    </div>
+    <div id="blist" style="display:grid;gap:14px;max-width:860px"></div>
   </section>`;
+  const draw=()=>{
+    const f=$("#bf").value, s=$("#bs").value;
+    let list=(builds||[]).filter(b=>f==="all"||b.hero_build?.hero_id===+f);
+    list=[...list].sort((a,b)=>s==="fav"?(b.num_favorites||0)-(a.num_favorites||0):(b.hero_build?.last_updated_timestamp||0)-(a.hero_build?.last_updated_timestamp||0));
+    $("#blist").innerHTML=list.map(b=>{
+      const hid=b.hero_build?.hero_id;
+      return (hid?`<div class="kicker" style="margin:6px 0 -6px"><a href="#/hero/${hid}" style="color:var(--gold)">${esc(S.heroById.get(hid)?.name||"герой #"+hid)}</a></div>`:"")+buildCard(b,pm);
+    }).join("")||emptyHTML("Билдов пока нет");
+  };
+  $("#bf").onchange=draw; $("#bs").onchange=draw; draw();
 }
 /* ================= РОУТЕР ================= */
 const routes=[
   [/^#\/hero\/(\d+)$/,m=>renderHero(+m[1])],
-  [/^#\/player\/(\d+)$/,m=>renderPlayer(+m[1])],
+  [/^#\/match\/(\d+)$/,m=>renderMatch(+m[1])],
+  [/^#\/player\/(\d+)(?:\/(matches|heroes|mates|enemies|builds))?$/,m=>renderPlayer(+m[1],m[2])],
   [/^#\/items$/,()=>renderItems()],
   [/^#\/builds$/,()=>renderLibrary()],
   [/^#\/player$/,()=>renderSearch()],
@@ -396,11 +656,11 @@ const routes=[
   [/^#\/heroes$/,()=>renderHeroes()],
 ];
 async function route(){
-  hideTip(); closeModal();
+  hideTip(); closeModal(); closeAuth();
   const h=location.hash||"#/heroes";
   let navKey=h;
   if(h.startsWith("#/hero"))navKey="#/heroes";
-  else if(h.startsWith("#/player"))navKey="#/player";
+  else if(h.startsWith("#/player")||h.startsWith("#/match"))navKey="#/player";
   else if(h.startsWith("#/builds"))navKey="#/builds";
   document.querySelectorAll(".nav a").forEach(a=>a.classList.toggle("active",a.getAttribute("href")===navKey));
   $("#view").innerHTML=loaderHTML();
@@ -417,5 +677,11 @@ async function route(){
   }catch(e){$("#view").innerHTML=errorHTML(e);toast(e.message||"Ошибка","err");}
 }
 window.route=route;
+document.addEventListener("click",e=>{
+  const a=e.target.closest("[data-ctx]");
+  if(a)sessionStorage.setItem("sv_ctx",a.dataset.ctx);
+});
 window.addEventListener("hashchange",route);
+handleSteamReturn();
+renderAccount();
 route();
